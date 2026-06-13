@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>一中车牌服务</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        body {
+            background: #f6f8fa;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* 隐藏滚动条但保持滚动 */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="pb-24 font-sans text-slate-900 antialiased selection:bg-blue-500/10">
+
+    <div class="sticky top-0 z-50 bg-white/90 backdrop-blur-xl border-b border-slate-100 px-4 pt-4 pb-3 shadow-sm">
+        <div class="flex items-center justify-between mb-3">
+            <h1 class="text-xl font-bold bg-gradient-to-r gold from-slate-800 to-slate-600 bg-clip-text text-transparent">
+                车牌智能检索
+            </h1>
+            <span id="statsCounter" class="text-xs bg-slate-100 text-slate-500 px-2 py-1 rounded-full font-medium">
+                载入中...
+            </span>
+        </div>
+        
+        <div class="relative">
+            <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400 text-sm">
+                🔍
+            </span>
+            <input 
+                type="text" 
+                id="searchInput" 
+                inputmode="search"
+                placeholder="搜索车牌尾号、姓名或手机号..." 
+                class="w-full pl-9 pr-8 py-2.5 bg-slate-100/80 border-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white text-sm transition-all shadow-inner"
+            >
+            <button onclick="clearSearch()" id="clearBtn" class="hidden absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 active:text-slate-600">
+                ✕
+            </button>
+        </div>
+    </div>
+
+    <div class="px-4 mt-4">
+        <div id="resultsList" class="space-y-3">
+            </div>
+
+        <div id="emptyState" class="hidden text-center py-12">
+            <div class="text-4xl mb-2">🕵️‍♂️</div>
+            <p class="text-slate-400 text-sm">未找到相关登记信息</p>
+            <p class="text-slate-300 text-xs mt-1">请尝试精简关键词</p>
+        </div>
+    </div>
+
+    <div class="fixed bottom-0 inset-x-0 z-50 bg-white/95 backdrop-blur-md border-t border-slate-100 p-3 shadow-[0_-4px_20px_rgba(0,0,0,0.03)] flex justify-around items-center">
+        <button onclick="filterGrade('全部')" id="btn-all" class="flex-1 mx-1 py-2 rounded-xl text-xs font-bold transition-all text-center bg-blue-600 text-white shadow-sm shadow-blue-500/20">
+            全部
+        </button>
+        <button onclick="filterGrade('高一')" id="btn-g1" class="flex-1 mx-1 py-2 rounded-xl text-xs font-medium transition-all text-center bg-slate-50 text-slate-600">
+            高一
+        </button>
+        <button onclick="filterGrade('高二')" id="btn-g2" class="flex-1 mx-1 py-2 rounded-xl text-xs font-medium transition-all text-center bg-slate-50 text-slate-600">
+            高二
+        </button>
+        <button onclick="filterGrade('高三')" id="btn-g3" class="flex-1 mx-1 py-2 rounded-xl text-xs font-medium transition-all text-center bg-slate-50 text-slate-600">
+            高三
+        </button>
+    </div>
+
+    <div id="toast" class="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-slate-900/90 text-white text-xs px-4 py-2.5 rounded-xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 shadow-lg"></div>
+
+    <script>
+        // 核心数据源（已清洗）
+        const database = [
+            // 高一数据
+            {"name":"王智明","type":"燃油车","plate":"豫G6W618","phone":"18537331130","grade":"高一"},
+            {"name":"李连奎","type":"燃油车","plate":"豫GER588","phone":"18537330913","grade":"高一"},
+            {"name":"陈颖","type":"燃油车","plate":"豫GE077W","phone":"17637306890","grade":"高一"},
+            {"name":"徐海洲","type":"燃油车","plate":"豫GG701K","phone":"18537330911","grade":"高一"},
+            {"name":"闫欣宇","type":"燃油车","plate":"豫GH062T","phone":"17537372569","grade":"高一"},
+            {"name":"郝丹丹","type":"燃油车","plate":"豫G5300S","phone":"18567388791","grade":"高一"},
+            {"name":"周德斌","type":"燃油车","plate":"豫GM1N25","phone":"18537331110","grade":"高一"},
+            {"name":"李佳敏","type":"燃油车","plate":"豫GU27M6","phone":"17698218265","grade":"高一"},
+            {"name":"刘增威","type":"燃油车","plate":"豫CZW165","phone":"18537331168","grade":"高一"},
+            {"name":"崔平安","type":"燃油车","plate":"豫GYQ211","phone":"18537331033","grade":"高一"},
+            {"name":"郭军利","type":"燃油车","plate":"豫GHK301","phone":"17637306965","grade":"高一"},
+            {"name":"侯宝轩","type":"燃油车","plate":"豫GHD935","phone":"18567388670","grade":"高一"},
+            {"name":"许永霞","type":"燃油车","plate":"豫G3V572","phone":"18537331172","grade":"高一"},
+            {"name":"王铮","type":"燃油车","plate":"豫GQ9P21","phone":"17537372603","grade":"高一"},
+            {"name":"李娟","type":"燃油车","plate":"豫GM991Z","phone":"17637306970","grade":"高一"},
+            {"name":"贾鑫鑫","type":"燃油车","plate":"豫GJQ975","phone":"17537372581","grade":"高一"},
+            {"name":"赵明君","type":"燃油车","plate":"豫GM17Z9","phone":"18537315923","grade":"高一"},
+            {"name":"范晨辉","type":"新能源","plate":"豫GDB3789","phone":"18537331037","grade":"高一"},
+            {"name":"王明杰","type":"燃油车","plate":"豫G798BE","phone":"13353660188","grade":"高一"},
+            {"name":"王同庆","type":"燃油车","plate":"豫GA46C5","phone":"15560105280","grade":"高一"},
+            {"name":"尹璐琪","type":"燃油车","plate":"豫V3DEI5","phone":"18237331667","grade":"高一"},
+            {"name":"任为琴","type":"燃油车","plate":"豫GEZ688","phone":"18537330919","grade":"高一"},
+            {"name":"关潼","type":"燃油车","plate":"豫GVK965","phone":"18336088289","grade":"高一"},
+            {"name":"李明书","type":"燃油车","plate":"豫GB589J","phone":"-","grade":"高一"},
+            {"name":"缪莹","type":"燃油车","plate":"豫GN5N25","phone":"17698210932","grade":"高一"},
+            {"name":"李志强","type":"燃油车","plate":"豫G8848W","phone":"18567388673","grade":"高一"},
+            {"name":"卢喜艳","type":"燃油车","plate":"豫GUE625","phone":"18537331319","grade":"高一"},
+            {"name":"张艳梅","type":"燃油车","plate":"豫GL3G91","phone":"18537331361","grade":"高一"},
+            {"name":"张新新","type":"燃油车","plate":"豫A56M9N","phone":"-","grade":"高一"},
+            {"name":"王欣如","type":"燃油车","plate":"豫GR783E","phone":"-","grade":"高一"},
+            {"name":"董瑞玲","type":"燃油车","plate":"豫G4228Y","phone":"18537330956","grade":"高一"},
+            {"name":"张治国","type":"燃油车","plate":"豫GH5805","phone":"18537330990","grade":"高一"},
+            {"name":"赵倩雯","type":"燃油车","plate":"豫GA985Z","phone":"-","grade":"高一"},
+            {"name":"陈现亮","type":"燃油车","plate":"豫GQB921","phone":"18537331182","grade":"高一"},
+            {"name":"马云芳","type":"燃油车","plate":"豫G335D1","phone":"18537330918","grade":"高一"},
+            {"name":"张红军","type":"燃油车","plate":"豫G3E927","phone":"18537331278","grade":"高一"},
+            {"name":"王艳芳","type":"燃油车","plate":"豫GQM210","phone":"17637306987","grade":"高一"},
+            {"name":"王敏","type":"燃油车","plate":"豫GP53V8","phone":"18537331392","grade":"高一"},
+            {"name":"刘茂喜","type":"燃油车","plate":"湘A5L663","phone":"18537331102","grade":"高一"},
+            {"name":"董万昱","type":"燃油车","plate":"豫G8BZ27","phone":"18738554998","grade":"高一"},
+            {"name":"杜宏伟","type":"燃油车","plate":"豫G5Y234","phone":"18613737659","grade":"高一"},
+            {"name":"赵兴伟","type":"燃油车","plate":"豫GJ50G7","phone":"16637352518","grade":"高一"},
+            {"name":"段全婷","type":"燃油车","plate":"豫GMM101","phone":"18567388671","grade":"高一"},
+            {"name":"杜学新","type":"燃油车","plate":"豫GS025P","phone":"16637352373","grade":"高一"},
+            {"name":"袁中亮","type":"燃油车","plate":"豫GQc032","phone":"18537330988","grade":"高一"},
+            {"name":"郭玉红","type":"新能源","plate":"豫GDN6108","phone":"18537331011","grade":"高一"},
+            {"name":"申祖帆","type":"燃油车","plate":"豫G36J08","phone":"17537372582","grade":"高一"},
+            {"name":"任瑞宁","type":"燃油车","plate":"豫G96L77","phone":"18537331207","grade":"高一"},
+            {"name":"王轩南","type":"燃油车","plate":"豫G9J444","phone":"18537331189","grade":"高一"},
+            {"name":"郭天雯","type":"燃油车","plate":"豫GJ09H8","phone":"18737398140","grade":"高一"},
+            {"name":"张宁（大）","type":"燃油车","plate":"豫GH0S21","phone":"18567388795","grade":"高一"},
+            {"name":"崔向明","type":"燃油车","plate":"豫GM0H58","phone":"18537331086","grade":"高一"},
+            {"name":"牛婧宇","type":"燃油车","plate":"豫V61DW5","phone":"18236131698","grade":"高一"},
+            {"name":"朱丽娟","type":"燃油车","plate":"豫G3W571","phone":"18537331112","grade":"高一"},
+            {"name":"王占平","type":"燃油车","plate":"豫GW0521","phone":"18537331258","grade":"高一"},
+            {"name":"刘凯","type":"燃油车","plate":"豫G91H99","phone":"18537331167","grade":"高一"},
+            {"name":"师敬霞","type":"新能源","plate":"豫GDM8687","phone":"18537331267","grade":"高一"},
+            {"name":"崔新新","type":"新能源","plate":"豫GDN7387","phone":"18037396363","grade":"高一"},
+            {"name":"马宏运","type":"燃油车","plate":"豫GA596H","phone":"18537331105","grade":"高一"},
+            {"name":"郭表珊","type":"燃油车","plate":"豫GG3T93","phone":"13233839186","grade":"高一"},
+            {"name":"冯利","type":"燃油车","plate":"豫G60E27","phone":"18537331266","grade":"高一"},
+            {"name":"张志军","type":"燃油车","plate":"豫AZ5B80","phone":"18537331137","grade":"高一"},
+            {"name":"闫波","type":"燃油车","plate":"豫GVS889","phone":"18537331260","grade":"高一"},
+
+            // 高二数据
+            {"name":"王智明","type":"燃油车","plate":"豫G6W618","phone":"18537331130","grade":"高二"},
+            {"name":"王凯艳","type":"燃油车","plate":"豫GV32W9","phone":"18537331068","grade":"高二"},
+            {"name":"郭培玉","type":"燃油车","plate":"豫GL88C9","phone":"17637306982","grade":"高二"},
+            {"name":"路璐","type":"燃油车","plate":"豫GE57V1","phone":"18568509236","grade":"高二"},
+            {"name":"李飞","type":"燃油车","plate":"豫GSV636","phone":"16637357571","grade":"高二"},
+            {"name":"李哲","type":"燃油车","plate":"豫GL970L","phone":"18537331063","grade":"高二"},
+            {"name":"徐恒","type":"燃油车","plate":"豫H67F68","phone":"16637352320","grade":"高二"},
+            {"name":"朱海龙","type":"燃油车","plate":"豫G0E826","phone":"17637306991","grade":"高二"},
+            {"name":"王小翠","type":"燃油车","plate":"豫GP53H3","phone":"17637306905","grade":"高二"},
+            {"name":"卢婧","type":"燃油车","plate":"豫G8GD28","phone":"18568509239","grade":"高二"},
+            {"name":"段永强","type":"燃油车","plate":"豫GJJ496","phone":"18537330905","grade":"高二"},
+            {"name":"吕慧芳","type":"燃油车","plate":"豫GF75V1","phone":"18568509237","grade":"高二"},
+            {"name":"王建涛","type":"燃油车","plate":"豫G9921D","phone":"18537331171","grade":"高二"},
+            {"name":"裴功晔","type":"燃油车","plate":"豫GFR348","phone":"17637306986","grade":"高二"},
+            {"name":"吴志强","type":"燃油车","plate":"豫G1U878","phone":"18537331209","grade":"高二"},
+            {"name":"王四芳","type":"新能源","plate":"豫GD26598","phone":"-","grade":"高二"},
+            {"name":"王桃丽","type":"燃油车","plate":"豫G3433Y","phone":"18537331069","grade":"高二"},
+            {"name":"刘玥","type":"燃油车","plate":"豫G2V583","phone":"-","grade":"高二"},
+            {"name":"罗静怡","type":"燃油车","plate":"豫GE06H7","phone":"18567388690","grade":"高二"},
+            {"name":"徐智利","type":"燃油车","plate":"豫GED400","phone":"18567388783","grade":"高二"},
+            {"name":"韩璐","type":"新能源","plate":"豫GDD1693","phone":"18537331051","grade":"高二"},
+            {"name":"徐海洲","type":"燃油车","plate":"豫GK701K","phone":"18537330983","grade":"高二"},
+            {"name":"周应奇","type":"燃油车","plate":"豫GA418N","phone":"18537331216","grade":"高二"},
+            {"name":"高丰","type":"新能源","plate":"豫GD29712","phone":"18238760655","grade":"高二"},
+            {"name":"路修亮","type":"燃油车","plate":"豫GG88P0","phone":"16637352520","grade":"高二"},
+            {"name":"李建芳","type":"燃油车","plate":"豫GF1G58","phone":"18537331126","grade":"高二"},
+            {"name":"李新艳","type":"燃油车","plate":"豫G2U003","phone":"18537330916","grade":"高二"},
+            {"name":"未知(补录)","type":"未指定","plate":"豫G5W013","phone":"-","grade":"高二"},
+            {"name":"李玉宾","type":"燃油车","plate":"豫GE071E","phone":"17637306971","grade":"高二"},
+            {"name":"李光明","type":"燃油车","plate":"豫GE59Q3","phone":"18537315929","grade":"高二"},
+            {"name":"尚学红","type":"燃油车","plate":"豫GVX783","phone":"18537331128","grade":"高二"},
+            {"name":"邢新艳","type":"燃油车","plate":"豫G77M60","phone":"18568509259","grade":"高二"},
+            {"name":"赵淑芳","type":"燃油车","plate":"豫GF977S","phone":"18568509251","grade":"高二"},
+            {"name":"杨玲云","type":"燃油车","plate":"豫GA089L","phone":"17637306972","grade":"高2"},
+            {"name":"苑兴国","type":"燃油车","plate":"豫GYW601","phone":"18567388682","grade":"高二"},
+            {"name":"张宁（小）","type":"新能源","plate":"豫GL3991","phone":"-","grade":"高二"},
+            {"name":"苏谦","type":"燃油车","plate":"豫GUW600","phone":"18537331187","grade":"高二"},
+            {"name":"冯素云","type":"燃油车","plate":"豫GA68V5","phone":"18537331391","grade":"高二"},
+            {"name":"张丽娟","type":"燃油车","plate":"豫GG0921","phone":"18537330989","grade":"高二"},
+            {"name":"周保成","type":"新能源","plate":"豫GFC7990","phone":"18537315910","grade":"高二"},
+            {"name":"郭卫云","type":"新能源","plate":"豫GDJ2793","phone":"18537331370","grade":"高二"},
+            {"name":"琚智慧","type":"燃油车","plate":"豫G5S093","phone":"18537331059","grade":"高二"},
+            {"name":"韩倩倩","type":"燃油车","plate":"豫GKX355","phone":"18537331121","grade":"高二"},
+            {"name":"宋玉芬","type":"新能源","plate":"豫GD5651","phone":"-","grade":"高二"},
+            {"name":"黄佩佩","type":"燃油车","plate":"豫H7633Y","phone":"17637306892","grade":"高二"},
+            {"name":"冯亚宁","type":"燃油车","plate":"豫G975AE","phone":"18537331036","grade":"高二"},
+            {"name":"杜家静","type":"新能源","plate":"豫GDA1760","phone":"15516576021","grade":"高二"},
+            {"name":"黄凌云","type":"燃油车","plate":"豫GEU601","phone":"18537331058","grade":"高二"},
+            {"name":"侯娜","type":"燃油车","plate":"豫GF83R9","phone":"18537331055","grade":"高二"},
+            {"name":"王玉美","type":"燃油车","plate":"豫G739C9","phone":"18537315903","grade":"高二"},
+            {"name":"王现花","type":"燃油车","plate":"豫GA703F","phone":"18537331373","grade":"高二"},
+            {"name":"张捷","type":"燃油车","plate":"豫GLE915","phone":"18537331173","grade":"高二"},
+            {"name":"齐海瑞","type":"燃油车","plate":"豫GEL733","phone":"18567388792","grade":"高二"},
+            {"name":"梁振华","type":"燃油车","plate":"豫GLS028","phone":"18537315901","grade":"高二"},
+            {"name":"窦文雅","type":"燃油车","plate":"豫GUY509","phone":"18537331089","grade":"高二"},
+            {"name":"宋炳胜","type":"新能源","plate":"豫GDA9568","phone":"18537331270","grade":"高二"},
+            {"name":"吴胜利","type":"燃油车","plate":"豫GKM978","phone":"18537330982","grade":"高二"},
+            {"name":"马杰山","type":"燃油车","plate":"豫GU85Q1","phone":"18537330968","grade":"高二"},
+            {"name":"张懿","type":"燃油车","plate":"豫GF26689","phone":"-","grade":"高二"},
+            {"name":"韩冬娟","type":"燃油车","plate":"豫GYL166","phone":"18537330959","grade":"高二"},
+            {"name":"秦建辉","type":"燃油车","plate":"豫GA736K","phone":"18537331275","grade":"高二"},
+            {"name":"体育组刘卫华","type":"燃油车","plate":"豫G5W550","phone":"18537331256","grade":"高二"},
+            {"name":"韩华","type":"新能源","plate":"豫HD04033","phone":"18537331093","grade":"高二"},
+            {"name":"李永芳","type":"燃油车","plate":"豫GQF868","phone":"18537315920","grade":"高二"},
+            {"name":"宋玉慧","type":"新能源","plate":"豫GD82905","phone":"18537330920","grade":"高二"},
+            {"name":"马腾飞","type":"燃油车","plate":"豫GE4V50","phone":"18567531530","grade":"高二"},
+            {"name":"丁捷","type":"新能源","plate":"豫AF57805","phone":"18537331088","grade":"高二"},
+            {"name":"魏子贵","type":"燃油车","plate":"豫GVE721","phone":"18537331018","grade":"高二"},
+            {"name":"马红芳","type":"燃油车","plate":"豫G7S881","phone":"17637306980","grade":"高二"},
+
+            // 高三数据
+            {"name":"王智明","type":"燃油车","plate":"豫G6W618","phone":"18537331130","grade":"高三"},
+            {"name":"曹勤霞","type":"燃油车","plate":"豫G5M618","phone":"18537331085","grade":"高三"},
+            {"name":"王珍艳","type":"燃油车","plate":"豫G96C97","phone":"18537315918","grade":"高三"},
+            {"name":"王成彬","type":"燃油车","plate":"豫GHN395","phone":"18537330978","grade":"高三"},
+            {"name":"曹丽路","type":"燃油车","plate":"豫G3821B","phone":"-","grade":"高三"},
+            {"name":"刘艳","type":"燃油车","plate":"豫GL555D","phone":"17698212651","grade":"高三"},
+            {"name":"翟树峰","type":"燃油车","plate":"豫GF99K6","phone":"18537331191","grade":"高三"},
+            {"name":"秦喜风","type":"燃油车","plate":"豫G6B232","phone":"18537330970","grade":"高三"},
+            {"name":"石树云","type":"燃油车","plate":"豫G3A303","phone":"18537330973","grade":"高三"},
+            {"name":"李玉献","type":"燃油车","plate":"豫G737B8","phone":"18568509238","grade":"高三"},
+            {"name":"靳宇辉","type":"燃油车","plate":"豫GHV960","phone":"18537331162","grade":"高三"},
+            {"name":"王晨晓","type":"燃油车","plate":"豫GM76Z6","phone":"-","grade":"高三"},
+            {"name":"任智宁","type":"燃油车","plate":"豫GF7k93","phone":"-","grade":"高三"},
+            {"name":"周海滨","type":"燃油车","plate":"豫GF91D6","phone":"18537331138","grade":"高三"},
+            {"name":"付云飞","type":"燃油车","plate":"豫GPB775","phone":"-","grade":"高三"},
+            {"name":"刘建秀","type":"燃油车","plate":"豫E92G90","phone":"18567388757","grade":"高三"},
+            {"name":"赵珂","type":"燃油车","plate":"豫GG560E","phone":"18537331076","grade":"高三"},
+            {"name":"侯利琴","type":"燃油车","plate":"豫GXY522","phone":"18537331053","grade":"高三"},
+            {"name":"吕本勇","type":"燃油车","plate":"豫G5S105","phone":"18537330967","grade":"高三"},
+            {"name":"梁芳","type":"燃油车","plate":"豫GB293A","phone":"18537331065","grade":"高三"},
+            {"name":"张春雁","type":"燃油车","plate":"豫G065A1","phone":"18537331135","grade":"高三"},
+            {"name":"向红梅","type":"燃油车","plate":"豫GM9L20","phone":"18537331131","grade":"高三"},
+            {"name":"张海芳","type":"燃油车","plate":"豫G0AN28","phone":"18537331360","grade":"高三"},
+            {"name":"施洋","type":"燃油车","plate":"豫G0A983","phone":"18537330972","grade":"高三"},
+            {"name":"梁耀宗","type":"燃油车","plate":"豫GA815S","phone":"18537331099","grade":"高三"},
+            {"name":"史晶晶","type":"燃油车","plate":"豫GFG277","phone":"18567388782","grade":"高三"},
+            {"name":"潘艳平","type":"燃油车","plate":"豫G727AX","phone":"18537331127","grade":"高三"},
+            {"name":"赵明夏","type":"燃油车","plate":"豫G7855V","phone":"15893885363","grade":"高三"},
+            {"name":"牛红梅","type":"燃油车","plate":"豫GF9F03","phone":"-","grade":"高三"},
+            {"name":"郭鹏","type":"燃油车","plate":"豫A930KR","phone":"18537330907","grade":"高三"},
+            {"name":"徐林芳","type":"燃油车","plate":"豫G01F12","phone":"18567388790","grade":"高三"},
+            {"name":"狄凌云","type":"燃油车","plate":"豫GA939T","phone":"18537331087","grade":"高三"},
+            {"name":"亢续峰","type":"燃油车","plate":"豫G3293S","phone":"18567388672","grade":"高三"},
+            {"name":"李凯歌","type":"燃油车","plate":"豫GVF757","phone":"18537331061","grade":"高三"},
+            {"name":"任学文","type":"燃油车","plate":"豫GB38A9","phone":"18537330971","grade":"高三"},
+            {"name":"张红新","type":"燃油车","plate":"豫GUL646","phone":"18537330930","grade":"高三"},
+            {"name":"杨耀民","type":"燃油车","plate":"豫GYJ157","phone":"18537331261","grade":"高三"},
+            {"name":"闫素芬","type":"新能源","plate":"豫GF63589","phone":"18537330928","grade":"高三"},
+            {"name":"李玉军","type":"燃油车","plate":"豫GG73R8","phone":"18537331163","grade":"高三"},
+            {"name":"朱建敏","type":"燃油车","plate":"豫G0K578","phone":"18537331012","grade":"高三"},
+            {"name":"杨彬蔚","type":"燃油车","plate":"豫GA16R1","phone":"17637306983","grade":"高三"},
+            {"name":"王美心","type":"燃油车","plate":"豫GA998U","phone":"18568509250","grade":"高三"},
+            {"name":"曹梦晓","type":"燃油车","plate":"豫G837BV","phone":"-","grade":"高三"},
+            {"name":"杨秋芳","type":"燃油车","plate":"豫G3Y208","phone":"18537331073","grade":"高三"},
+            {"name":"高桂兰","type":"燃油车","plate":"豫GMD587","phone":"18567388797","grade":"高三"},
+            {"name":"琚军玲","type":"燃油车","plate":"豫GPK973","phone":"18537331225","grade":"高三"},
+            {"name":"孙俊美","type":"燃油车","plate":"豫GBB885","phone":"18537330921","grade":"高三"},
+            {"name":"未知(补录)","type":"新能源","plate":"豫G86170","phone":"-","grade":"高三"},
+            {"name":"王芳","type":"燃油车","plate":"豫A96W8Q","phone":"18537331268","grade":"高三"},
+            {"name":"刘影","type":"燃油车","plate":"豫GQ00L6","phone":"-","grade":"高三"},
+            {"name":"李广辉","type":"燃油车","plate":"豫GWH015","phone":"18537331098","grade":"高三"},
+            {"name":"赵银娥","type":"燃油车","plate":"豫GHT256","phone":"17637306938","grade":"高三"},
+            {"name":"庾晓燕","type":"新能源","plate":"豫GDA5705","phone":"18537330987","grade":"高三"},
+            {"name":"何发公","type":"燃油车","plate":"豫G1BY87","phone":"18537331206","grade":"高三"},
+            {"name":"樊小俊","type":"燃油车","plate":"豫GUK678","phone":"18537330958","grade":"高三"},
+            {"name":"荆梦晓","type":"新能源","plate":"豫GD16306","phone":"17637306893","grade":"高三"},
+            {"name":"倪文方","type":"燃油车","plate":"豫G32D78","phone":"18537375919","grade":"高三"},
+            {"name":"赵其元","type":"燃油车","plate":"豫GG0C61","phone":"18537330936","grade":"高三"},
+            {"name":"王振夏","type":"燃油车","plate":"豫G9222P","phone":"-","grade":"高三"},
+            {"name":"王婷","type":"燃油车","plate":"豫GL5L08","phone":"17698216125","grade":"高三"},
+            {"name":"付晓伟","type":"燃油车","plate":"豫G3Q787","phone":"18537331251","grade":"高三"},
+            {"name":"朱合莉","type":"燃油车","plate":"豫GVC515","phone":"18537330937","grade":"高三"},
+            {"name":"崔志峰","type":"燃油车","plate":"豫H0LQ26","phone":"18567387993","grade":"高三"},
+            {"name":"崔锡东","type":"燃油车","plate":"豫G38C1","phone":"18537331118","grade":"高三"},
+            {"name":"孟二霞","type":"燃油车","plate":"豫AP602W","phone":"18537315935","grade":"高三"},
+            {"name":"张振国","type":"新能源","plate":"豫GD60733","phone":"18537331108","grade":"高三"},
+            {"name":"未知(补录)","type":"燃油车","plate":"豫GSQ101","phone":"-","grade":"高三"},
+            {"name":"元江华","type":"燃油车","plate":"豫EG6Z11","phone":"17637306985","grade":"高三"},
+            {"name":"张际宇","type":"燃油车","plate":"豫G9265J","phone":"18537330931","grade":"高三"},
+            {"name":"王新梅","type":"燃油车","plate":"豫GD39N6","phone":"18537330926","grade":"高三"},
+            {"name":"刘俊霞","type":"新能源","plate":"豫GD70200","phone":"18537331226","grade":"高三"},
+            {"name":"刘连杰","type":"燃油车","plate":"豫G5J353","phone":"18537331101","grade":"高三"}
+        ];
+
+        let currentGrade = '全部';
+
+        window.onload = () => {
+            renderList(database);
+            const input = document.getElementById('searchInput');
+            input.addEventListener('input', (e) => {
+                document.getElementById('clearBtn').style.display = e.target.value ? 'block' : 'none';
+                filterData();
+            });
+        };
+
+        function renderList(data) {
+            const listContainer = document.getElementById('resultsList');
+            const emptyState = document.getElementById('emptyState');
+            document.getElementById('statsCounter').innerText = `共 ${data.length} 辆`;
+
+            listContainer.innerHTML = '';
+            if (data.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            data.forEach(item => {
+                const isEV = item.type.includes('新能源') || item.type.includes('电动');
+                const badgeStyle = isEV ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-slate-100 text-slate-600 border-slate-200';
+                const plateBackground = isEV ? 'bg-gradient-to-r from-emerald-500/10 to-teal-500/5 border-emerald-500/20' : 'bg-slate-50 border-slate-200/60';
+
+                const card = document.createElement('div');
+                card.className = "bg-white rounded-2xl p-4 shadow-[0_2px_12px_rgba(0,0,0,0.015)] border border-slate-100/80 active:scale-[0.99] transition-all flex flex-col justify-between";
+                
+                // 电话动作处理
+                const hasPhone = item.phone && item.phone !== '-';
+                const phoneBlock = hasPhone 
+                    ? `<a href="tel:${item.phone}" class="flex items-center text-blue-600 font-semibold bg-blue-50 px-3 py-1 rounded-lg text-xs font-mono active:bg-blue-100">📞 拨打</a>`
+                    : `<span class="text-slate-300 text-xs bg-slate-50 px-2 py-1 rounded-lg">无电话</span>`;
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="text-sm font-bold text-slate-800">${item.name}</span>
+                            <span class="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-500">${item.grade}</span>
+                        </div>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeStyle}">${item.type}</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <div onclick="copyText('${item.plate}')" class="text-base font-bold font-mono px-3 py-1.5 rounded-xl border ${plateBackground} tracking-wide text-slate-700 active:bg-slate-100 transition-colors">
+                            ${item.plate} <span class="text-[10px] text-slate-400 font-normal ml-1">📋</span>
+                        </div>
+                        ${phoneBlock}
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        function filterData() {
+            const query = document.getElementById('searchInput').value.trim().toUpperCase();
+            const filtered = database.filter(item => {
+                const matchGrade = currentGrade === '全部' || item.grade === currentGrade;
+                const matchKeyword = !query || 
+                    item.plate.toUpperCase().includes(query) || 
+                    item.name.includes(query) || 
+                    item.phone.includes(query);
+                return matchGrade && matchKeyword;
+            });
+            renderList(filtered);
+        }
+
+        function filterGrade(grade) {
+            currentGrade = grade;
+            ['btn-all', 'btn-g1', 'btn-g2', 'btn-g3'].forEach(id => {
+                const btn = document.getElementById(id);
+                const isTarget = (id === 'btn-all' && grade === '全部') || 
+                                 (id === 'btn-g1' && grade === '高一') || 
+                                 (id === 'btn-g2' && grade === '高二') || 
+                                 (id === 'btn-g3' && grade === '高三');
+                
+                if (isTarget) {
+                    btn.className = "flex-1 mx-1 py-2 rounded-xl text-xs font-bold transition-all text-center bg-blue-600 text-white shadow-sm shadow-blue-500/20";
+                } else {
+                    btn.className = "flex-1 mx-1 py-2 rounded-xl text-xs font-medium transition-all text-center bg-slate-50 text-slate-600";
+                }
+            });
+            filterData();
+        }
+
+        function clearSearch() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('clearBtn').style.display = 'none';
+            filterData();
+        }
+
+        function copyText(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast(`已复制车牌: ${text}`);
+            });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.innerText = msg;
+            toast.style.opacity = '1';
+            setTimeout(() => { toast.style.opacity = '0'; }, 1500);
+        }
+    </script>
+</body>
+</html>
